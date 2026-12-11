@@ -33,6 +33,48 @@ In this repro the operation fails when all of this is true:
 
 The same operation works when only `catalog` is composed.
 
+## Reproduce it
+
+Needs a .NET SDK that can build `net10.0` (10 or newer), `jq`, `curl` and `unzip`.
+
+1. Start the subgraphs and the gateway (stays running until Ctrl+C):
+
+   ```sh
+   ./scripts/start.sh old-style
+   ```
+
+2. Open the GraphQL IDE (Nitro) of the gateway: <http://localhost:5100/graphql>
+
+3. Run this operation (`operations/old-style/2-slug-defer-name.graphql`):
+
+   ```graphql
+   query SlugDeferName {
+     productBySlug(slug: "table") {
+       id
+       ... @defer(label: "A") {
+         name
+       }
+     }
+   }
+   ```
+
+   Result: `Unexpected Execution Error`, with `No plan was found for the @defer fragment at path '$.productBySlug'.` in `extensions.exception`.
+
+4. Run the other files in `operations/old-style/` to compare. `3-slug-defer-name-rating.graphql` defers the same `name` field plus `rating` and works.
+
+To get the operation plan in the response, add the HTTP header `Fusion-Operation-Plan: 1` in the IDE. The plan is then in `extensions.fusion.operationPlan`.
+
+Variants of step 1 (the operations of a style are in `operations/<style>/`):
+
+```sh
+./scripts/start.sh old-style Catalog                      # control: only catalog composed, the operation works
+./scripts/start.sh old-style Catalog Reviews Assistance   # third subgraph, see "Results"
+./scripts/start.sh new-style                              # same bug with explicit @lookup / @key
+HC_VERSION=16.8.0-p.25 ./scripts/start.sh old-style       # other Hot Chocolate package version
+```
+
+`start.sh` builds the projects, exports the subgraph schemas, composes `src/Gateway/gateway.far` with the Nitro CLI and starts the services: gateway 5100, catalog 5101, reviews 5102, assistance 5103. Logs are in `.logs/`.
+
 ## Two styles, same bug
 
 The repo contains the subgraphs in two styles. Both show the bug.
@@ -95,18 +137,15 @@ interface Node { id: ID! }
 
 Full files: `src/<style>/<Subgraph>/schema.graphqls`. Composed schema per run: `results/<version>/<style>/<composition>/gateway.graphqls`.
 
-## Run it
-
-Builds against `net10.0`. Needs a .NET SDK that can build that (10 or newer), `jq`, `curl` and `unzip`.
+## Run all operations with a script
 
 ```sh
 ./scripts/repro.sh                        # Hot Chocolate 16.7.7
 HC_VERSION=16.8.0-p.25 ./scripts/repro.sh # other package version
 ```
 
-For each style the script builds the projects, exports the subgraph schemas, composes the
-gateway with the Nitro CLI, starts the services (gateway 5100, catalog 5101, reviews 5102, assistance 5103) and sends
-every file in `operations/<style>/` to the gateway with the `Fusion-Operation-Plan: 1` header.
+For each style the script does what `start.sh` does and sends every file in `operations/<style>/`
+to the gateway with the `Fusion-Operation-Plan: 1` header.
 It does that for these compositions:
 
 - `catalog-only`: control

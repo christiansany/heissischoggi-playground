@@ -9,8 +9,11 @@
 ### Steps to reproduce
 
 1. Clone the repository above (.NET SDK 10 or newer, `jq`, `curl`, `unzip`).
-2. Run `./scripts/repro.sh` (or `HC_VERSION=16.8.0-p.25 ./scripts/repro.sh`).
-3. Open `results/<version>/REPORT.md`.
+2. Run `./scripts/start.sh old-style` (or `HC_VERSION=16.8.0-p.25 ./scripts/start.sh old-style`). It composes the gateway and keeps the subgraphs and the gateway running.
+3. Open the GraphQL IDE of the gateway: http://localhost:5100/graphql
+4. Run the operation in `operations/old-style/2-slug-defer-name.graphql`. It fails with the error below.
+
+`./scripts/repro.sh` runs all operations against all compositions instead and writes `results/<version>/REPORT.md` (results of my runs are committed).
 
 Two source schemas (the "new-style" variant of the repro, shortened):
 
