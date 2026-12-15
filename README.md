@@ -1,7 +1,7 @@
 # Fusion: `@defer` fails with "No plan was found for the @defer fragment"
 
 Minimal reproduction for a Hot Chocolate Fusion query-planner bug.
-Tested with the Hot Chocolate packages 16.7.7 and 16.8.0-p.25 (target framework .NET 10); the composition is always done by the Nitro CLI 16.7.7.
+Targets .NET 10 and defaults to Hot Chocolate 16.7.7. An Aspire AppHost starts the services and composes the gateways from the live subgraph schemas using `HotChocolate.Fusion.Aspire`, following the [Fusion local development guide](https://chillicream.com/docs/fusion/local-development).
 
 ```graphql
 query SlugDeferName {
@@ -35,15 +35,17 @@ The same operation works when only `catalog` is composed.
 
 ## Reproduce it
 
-Needs a .NET SDK that can build `net10.0` (10 or newer), `jq`, `curl` and `unzip`.
+Needs a .NET SDK that can build `net10.0` (10 or newer). No Nitro CLI, schema export, Docker, or composition scripts are needed.
 
-1. Start the subgraphs and the gateway (stays running until Ctrl+C):
+1. Run the Aspire AppHost (stays running until Ctrl+C):
 
    ```sh
-   ./scripts/start.sh
+   dotnet run --project src/AppHost
    ```
 
-2. Open the GraphQL IDE (Nitro) of the gateway: <http://localhost:5100/graphql>
+   Alternatively, open `heissischoggi-playground.slnx` in your IDE and start `AppHost`.
+
+2. Open the GraphQL IDE (Nitro) of the gateway: <http://localhost:5100/graphql>. The Aspire dashboard at <http://localhost:15888> shows service status, endpoints and logs; the terminal prints its login link.
 
 3. Run this operation (`operations/2-slug-defer-name.graphql`):
 
@@ -64,22 +66,41 @@ Needs a .NET SDK that can build `net10.0` (10 or newer), `jq`, `curl` and `unzip
 
 To get the operation plan in the response, add the HTTP header `Fusion-Operation-Plan: 1` in the IDE. The plan is then in `extensions.fusion.operationPlan`.
 
-Variants of step 1:
+The AppHost runs both compositions side by side:
+
+| Resource | GraphQL IDE | Composition |
+|---|---|---|
+| `gateway` | <http://localhost:5100/graphql> | Catalog + Reviews: shows the bug |
+| `gateway-control` | <http://localhost:5110/graphql> | Catalog only: the same query works |
+| `catalog` | <http://localhost:5101/graphql> | Catalog subgraph |
+| `reviews` | <http://localhost:5102/graphql> | Reviews subgraph |
+
+To compare, send the same query to `gateway-control`. It delivers `name` incrementally instead of failing.
+
+To use the other Hot Chocolate package version:
 
 ```sh
-./scripts/start.sh Catalog                  # control: only catalog composed, the operation works
-HC_VERSION=16.8.0-p.25 ./scripts/start.sh    # other Hot Chocolate package version
+dotnet run --project src/AppHost -p:HotChocolateVersion=16.8.0-p.25
 ```
 
-`start.sh` builds the projects, exports the subgraph schemas, composes `src/Gateway/gateway.far` with the Nitro CLI and starts the services: gateway 5100, catalog 5101, reviews 5102. Logs are in `.logs/`.
+## Aspire composition
+
+[`src/AppHost/Program.cs`](src/AppHost/Program.cs) wires up the services:
+
+- `AddNitroComposition()` registers Fusion's composition orchestrator.
+- `WithGraphQLHttpEndpoint()` marks each subgraph for live schema extraction.
+- `WithNitroComposition()` composes each gateway from its `WithReference()` subgraphs before starting it.
+- Aspire supplies the allocated subgraph URLs automatically. The checked-in `schema-settings.json` files provide the source schema names and transport capabilities.
+
+The gateways use separate generated archives in `src/Gateway/`: `gateway.far` and `catalog-only.far`. These files are ignored and regenerated on startup; no prebuilt archive is required. `FusionArchive` selects which archive a gateway loads.
+
+After changing a subgraph's schema, rebuild its project and restart it from the Aspire dashboard. Aspire extracts the live schema again and recomposes the dependent gateways.
 
 ## Subgraphs
 
 The two subgraphs, [Catalog](src/Catalog) and [Reviews](src/Reviews), use explicit `@lookup`, `@key` and `@shareable` directives. Both expose `productById(id: Int!)` for entity resolution.
 
-`scripts/compose.sh` rewrites the port in the exported `schema-settings.json`.
-
-Source schemas as exported by `schema export`, shortened: `schema { ... }`, scalar and directive definitions, descriptions and `@cost` are left out.
+Source schemas (shortened; download the full live schemas at each subgraph's `/graphql/schema.graphql` endpoint):
 
 ```graphql
 # catalog                                          # reviews
@@ -95,21 +116,19 @@ type Product @key(fields: "id") {                  type Product @key(fields: "id
 }
 ```
 
-Full files: `src/<Subgraph>/schema.graphqls`. Composed schema per run: `results/<version>/<composition>/gateway.graphqls`.
+Saved composed schemas: `results/<version>/<composition>/gateway.graphqls`.
 
 ## Run all operations with a script
 
+With the AppHost running, use a second terminal to capture results. This optional Bash script needs `jq`, `curl` and `unzip`:
+
 ```sh
-./scripts/repro.sh                        # Hot Chocolate 16.7.7
-HC_VERSION=16.8.0-p.25 ./scripts/repro.sh # other package version
+./scripts/repro.sh
+# If the AppHost was started with HotChocolateVersion=16.8.0-p.25:
+HC_VERSION=16.8.0-p.25 ./scripts/repro.sh
 ```
 
-The script does what `start.sh` does and sends every file in `operations/`
-to the gateway with the `Fusion-Operation-Plan: 1` header.
-It does that for these compositions:
-
-- `catalog-only`: control
-- `catalog+reviews`: shows the bug
+The script sends every file in `operations/` to both running gateways with the `Fusion-Operation-Plan: 1` header. It does not build, start, stop, or compose services. `HC_VERSION` only labels the output directory; it must match the version used to start the AppHost.
 
 Output in `results/<version>/`:
 
@@ -118,7 +137,7 @@ Output in `results/<version>/`:
 
 ## Results
 
-Outcomes and plans are the same with 16.7.7 and 16.8.0-p.25; only the plan format `version` field differs (`1.2.0` / `1.4.0`).
+The committed results were captured before the Aspire migration, using Nitro CLI 16.7.7 for composition. Outcomes and plans were the same with Hot Chocolate 16.7.7 and 16.8.0-p.25; only the plan format `version` field differed (`1.2.0` / `1.4.0`). The AppHost now uses the matching Hot Chocolate package version for composition as well as execution.
 Full reports: [16.7.7](results/16.7.7/REPORT.md), [16.8.0-p.25](results/16.8.0-p.25/REPORT.md).
 
 - **deferred**: answered in two parts

@@ -8,12 +8,14 @@
 
 ### Steps to reproduce
 
-1. Clone the repository above (.NET SDK 10 or newer, `jq`, `curl`, `unzip`).
-2. Run `./scripts/start.sh` (or `HC_VERSION=16.8.0-p.25 ./scripts/start.sh`). It composes the gateway and keeps the subgraphs and the gateway running.
+1. Clone the repository above (.NET SDK 10 or newer).
+2. Run `dotnet run --project src/AppHost` (or `dotnet run --project src/AppHost -p:HotChocolateVersion=16.8.0-p.25`). Aspire starts the subgraphs, fetches their live schemas, composes the gateways and starts them. No manual schema export or Nitro CLI step is needed.
 3. Open the GraphQL IDE of the gateway: http://localhost:5100/graphql
 4. Run the operation in `operations/2-slug-defer-name.graphql`. It fails with the error below.
 
-`./scripts/repro.sh` runs all operations against all compositions instead and writes `results/<version>/REPORT.md` (results of my runs are committed).
+The AppHost also starts a Catalog-only control gateway at http://localhost:5110/graphql, where the same operation works.
+
+With the AppHost running, `./scripts/repro.sh` sends all operations to both gateways and writes `results/<version>/REPORT.md` (requires Bash, `jq`, `curl` and `unzip`). Set `HC_VERSION` to match the running AppHost when capturing a different version.
 
 Two source schemas (shortened):
 
@@ -93,6 +95,6 @@ No plan was found for the @defer fragment at path '$.productBySlug'.
 
 - Results for every operation and composition, with the operation plans (JSON) of all operations that could be planned: `results/16.7.7/REPORT.md` in the repro.
 - The plan of the working `... @defer { name rating }` operation contains the kind of step the failing operation needs: a deferred `productById(id:) { name }` in `catalog`.
-- The 16.8.0-p.25 run uses an archive composed by the Nitro CLI 16.7.7.
+- The committed results predate the Aspire migration and used Nitro CLI 16.7.7 for composition. The AppHost now uses `HotChocolate.Fusion.Aspire` with the same package version as the services.
 - Found on a production gateway on 16.7.6.
 - Not root-caused.

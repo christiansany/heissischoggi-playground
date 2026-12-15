@@ -4,7 +4,7 @@ builder.Services.AddHttpClient("fusion");
 
 builder
     .AddGraphQLGateway()
-    .AddFileSystemConfiguration("./gateway.far")
+    .AddFileSystemConfiguration(builder.Configuration["FusionArchive"] ?? "gateway.far")
     .ModifyRequestOptions(o =>
     {
         // Returns the plan in `extensions.fusion.operationPlan` when the
