@@ -3,7 +3,5 @@ obj/
 .vs/
 .idea/
 *.user
-.logs/
 .aspire/
 src/Gateway/*.far
-src/Gateway/gateway.graphqls

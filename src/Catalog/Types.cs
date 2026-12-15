@@ -2,15 +2,14 @@
 
 namespace Catalog;
 
-// `slug` is not a field of Product, so `productBySlug` is a plain query field and not a lookup.
-public sealed record Product(int Id, [property: GraphQLIgnore] string Slug, string Name, string Description);
+public sealed record Product(int Id, string Slug, string Name);
 
 public static class ProductRepository
 {
     private static readonly Product[] s_products =
     [
-        new(1, "table", "Table", "A sturdy table."),
-        new(2, "couch", "Couch", "A comfy couch.")
+        new(1, "table", "Table"),
+        new(2, "couch", "Couch")
     ];
 
     public static Product? GetById(int id) => s_products.FirstOrDefault(p => p.Id == id);

@@ -1,16 +1,3 @@
 {
-  "name": "catalog",
-  "transports": {
-    "http": {
-      "url": "http://localhost:5101/graphql",
-      "capabilities": {
-        "batching": {
-          "variableBatching": true,
-          "requestBatching": true,
-          "aliasBatching": true
-        },
-        "onError": "propagate"
-      }
-    }
-  }
+  "name": "catalog"
 }

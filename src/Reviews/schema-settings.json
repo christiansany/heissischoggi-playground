@@ -1,16 +1,3 @@
 {
-  "name": "reviews",
-  "transports": {
-    "http": {
-      "url": "http://localhost:5102/graphql",
-      "capabilities": {
-        "batching": {
-          "variableBatching": true,
-          "requestBatching": true,
-          "aliasBatching": true
-        },
-        "onError": "propagate"
-      }
-    }
-  }
+  "name": "reviews"
 }
