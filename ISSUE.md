@@ -11,11 +11,9 @@
 1. Clone the repository above (.NET SDK 10 or newer).
 2. Run `dotnet run --project src/AppHost` (or `dotnet run --project src/AppHost -p:HotChocolateVersion=16.8.0-p.25`). Aspire starts the subgraphs, fetches their live schemas, composes the gateways and starts them. No manual schema export or Nitro CLI step is needed.
 3. Open the GraphQL IDE of the gateway: http://localhost:5100/graphql
-4. Run the operation in `operations/2-slug-defer-name.graphql`. It fails with the error below.
+4. Run the operation in `operations/2-defer-name.graphql`. It fails with the error below.
 
 The AppHost also starts a Catalog-only control gateway at http://localhost:5110/graphql, where the same operation works.
-
-With the AppHost running, `./scripts/repro.sh` sends all operations to both gateways and writes `results/<version>/REPORT.md` (requires Bash, `jq`, `curl` and `unzip`). Set `HC_VERSION` to match the running AppHost when capturing a different version.
 
 Two source schemas (shortened):
 
@@ -43,7 +41,7 @@ type Product @key(fields: "id") {
 Operation sent to the gateway:
 
 ```graphql
-query SlugDeferName {
+query DeferName {
   productBySlug(slug: "table") {
     id
     ... @defer(label: "A") {
@@ -75,8 +73,6 @@ In the repro the failing case has these properties:
 | `productBySlug { id name }` | ok | ok |
 | `productBySlug { id ... @defer { name } }` | ok, deferred | **No plan was found** |
 | `productBySlug { id ... @defer { name rating } }` | n/a (no `rating`) | ok, deferred |
-| `productBySlug { id ... @defer { rating } }` | n/a (no `rating`) | ok, deferred |
-| `productById(id: 1) { id ... @defer { name } }` | ok, deferred | ok, deferred |
 
 ### Relevant log output
 
@@ -88,13 +84,13 @@ No plan was found for the @defer fragment at path '$.productBySlug'.
    at HotChocolate.Fusion.Planning.OperationPlanner.RouteIncrementalPlans(String id, DeferSplitResult splitResult, PlanContextGraph contextGraph, PlanningBudget budget, CancellationToken cancellationToken)
    at HotChocolate.Fusion.Planning.OperationPlanner.CreatePlan(String id, String hash, String shortHash, OperationDefinitionNode operationDefinition, CancellationToken cancellationToken)
    at HotChocolate.Fusion.Execution.Pipeline.OperationPlanMiddleware.PlanOperation(RequestContext context, OperationDocumentInfo operationDocumentInfo, OperationDefinitionNode operation)
-   ... (6 more frames, see results/16.7.7/catalog+reviews/2-slug-defer-name.response.txt)
+    ... (remaining frames omitted)
 ```
 
 ### Additional context
 
-- Results for every operation and composition, with the operation plans (JSON) of all operations that could be planned: `results/16.7.7/REPORT.md` in the repro.
+- Add the `Fusion-Operation-Plan: 1` header in the GraphQL IDE to inspect working operation plans in `extensions.fusion.operationPlan`.
 - The plan of the working `... @defer { name rating }` operation contains the kind of step the failing operation needs: a deferred `productById(id:) { name }` in `catalog`.
-- The committed results predate the Aspire migration and used Nitro CLI 16.7.7 for composition. The AppHost now uses `HotChocolate.Fusion.Aspire` with the same package version as the services.
+- The AppHost uses `HotChocolate.Fusion.Aspire` with the same package version as the services.
 - Found on a production gateway on 16.7.6.
 - Not root-caused.

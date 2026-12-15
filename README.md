@@ -4,7 +4,7 @@ Minimal reproduction for a Hot Chocolate Fusion query-planner bug.
 Targets .NET 10 and defaults to Hot Chocolate 16.7.7. An Aspire AppHost starts the services and composes the gateways from the live subgraph schemas using `HotChocolate.Fusion.Aspire`, following the [Fusion local development guide](https://chillicream.com/docs/fusion/local-development).
 
 ```graphql
-query SlugDeferName {
+query DeferName {
   productBySlug(slug: "table") {
     id
     ... @defer(label: "A") {
@@ -22,7 +22,7 @@ No plan was found for the @defer fragment at path '$.productBySlug'.
    at HotChocolate.Fusion.Planning.OperationPlanner.RouteIncrementalPlans(String id, DeferSplitResult splitResult, PlanContextGraph contextGraph, PlanningBudget budget, CancellationToken cancellationToken)
    at HotChocolate.Fusion.Planning.OperationPlanner.CreatePlan(String id, String hash, String shortHash, OperationDefinitionNode operationDefinition, CancellationToken cancellationToken)
    at HotChocolate.Fusion.Execution.Pipeline.OperationPlanMiddleware.PlanOperation(RequestContext context, OperationDocumentInfo operationDocumentInfo, OperationDefinitionNode operation)
-   ... (6 more frames, see results/16.7.7/catalog+reviews/2-slug-defer-name.response.txt)
+    ... (remaining frames omitted)
 ```
 
 In this repro the operation fails when all of this is true:
@@ -47,10 +47,10 @@ Needs a .NET SDK that can build `net10.0` (10 or newer). No Nitro CLI, schema ex
 
 2. Open the GraphQL IDE (Nitro) of the gateway: <http://localhost:5100/graphql>. The Aspire dashboard at <http://localhost:15888> shows service status, endpoints and logs; the terminal prints its login link.
 
-3. Run this operation (`operations/2-slug-defer-name.graphql`):
+3. Run this operation (`operations/2-defer-name.graphql`):
 
    ```graphql
-   query SlugDeferName {
+    query DeferName {
      productBySlug(slug: "table") {
        id
        ... @defer(label: "A") {
@@ -62,7 +62,7 @@ Needs a .NET SDK that can build `net10.0` (10 or newer). No Nitro CLI, schema ex
 
    Result: `Unexpected Execution Error`, with `No plan was found for the @defer fragment at path '$.productBySlug'.` in `extensions.exception`.
 
-4. Run the other files in `operations/` to compare. `3-slug-defer-name-rating.graphql` defers the same `name` field plus `rating` and works.
+4. Run the other files in `operations/` to compare. `1-eager.graphql` requests `name` without deferring it and works. `3-defer-name-rating.graphql` defers the same `name` field plus `rating` and also works.
 
 To get the operation plan in the response, add the HTTP header `Fusion-Operation-Plan: 1` in the IDE. The plan is then in `extensions.fusion.operationPlan`.
 
@@ -116,29 +116,9 @@ type Product @key(fields: "id") {                  type Product @key(fields: "id
 }
 ```
 
-Saved composed schemas: `results/<version>/<composition>/gateway.graphqls`.
-
-## Run all operations with a script
-
-With the AppHost running, use a second terminal to capture results. This optional Bash script needs `jq`, `curl` and `unzip`:
-
-```sh
-./scripts/repro.sh
-# If the AppHost was started with HotChocolateVersion=16.8.0-p.25:
-HC_VERSION=16.8.0-p.25 ./scripts/repro.sh
-```
-
-The script sends every file in `operations/` to both running gateways with the `Fusion-Operation-Plan: 1` header. It does not build, start, stop, or compose services. `HC_VERSION` only labels the output directory; it must match the version used to start the AppHost.
-
-Output in `results/<version>/`:
-
-- `REPORT.md`: every operation with its result per composition, and the operation plan (JSON) wherever the gateway produced one
-- `<composition>/summary.txt`, `<operation>.response.txt` (raw response), `<operation>.plan.json` (raw plan)
-
 ## Results
 
-The committed results were captured before the Aspire migration, using Nitro CLI 16.7.7 for composition. Outcomes and plans were the same with Hot Chocolate 16.7.7 and 16.8.0-p.25; only the plan format `version` field differed (`1.2.0` / `1.4.0`). The AppHost now uses the matching Hot Chocolate package version for composition as well as execution.
-Full reports: [16.7.7](results/16.7.7/REPORT.md), [16.8.0-p.25](results/16.8.0-p.25/REPORT.md).
+The behavior below was reproduced with Hot Chocolate 16.7.7 and 16.8.0-p.25.
 
 - **deferred**: answered in two parts
 - **n/a**: the operation selects `rating`, which does not exist without `reviews` (validation error)
@@ -146,23 +126,19 @@ Full reports: [16.7.7](results/16.7.7/REPORT.md), [16.8.0-p.25](results/16.8.0-p
 | # | Operation | `catalog-only` | `catalog+reviews` |
 |---|---|---|---|
 | 1 | [`productBySlug { id name }`](operations/1-eager.graphql) | ok | ok |
-| 2 | [`productBySlug { id ... @defer { name } }`](operations/2-slug-defer-name.graphql) | deferred | **No plan was found** |
-| 3 | [`productBySlug { id ... @defer { name rating } }`](operations/3-slug-defer-name-rating.graphql) | n/a | deferred |
-| 4 | [`productBySlug { id ... @defer { rating } }`](operations/4-slug-defer-rating.graphql) | n/a | deferred |
-| 5 | [`productById(id:) { id ... @defer { name } }`](operations/5-byid-defer-name.graphql) | deferred | deferred |
+| 2 | [`productBySlug { id ... @defer { name } }`](operations/2-defer-name.graphql) | deferred | **No plan was found** |
+| 3 | [`productBySlug { id ... @defer { name rating } }`](operations/3-defer-name-rating.graphql) | n/a | deferred |
 
-What the tables show:
+What the table shows:
 
 - Operation 2 fails as soon as a second subgraph is composed.
-- Operation 5 works: `productById` is served by both subgraphs.
 - Operation 3 works. Its plan fetches `name` with a deferred lookup step in `catalog` (`productById(id:) { name }`), keyed by the `id` of the initial step. Operation 2 would need exactly such a step.
 - The error is thrown while planning, so the failing operations have no operation plan.
-- Side observation: in the `catalog+reviews` plan of operation 5, the initial part has a second step in `reviews` (`productById(id: 1) { id }`), and the deferred `catalog` step depends on that one. The `catalog-only` plan has no such step.
 
 ## Expected
 
 Operation 2 is planned with further subgraphs composed the same way it is planned in `catalog-only`:
 an initial step in `catalog`, then one deferred lookup step in `catalog` that fetches `name` by the product's `id`
-(`productById(id:)`). Those plans are in `REPORT.md` under `catalog-only`.
+(`productById(id:)`). You can inspect that plan on the catalog-only gateway by adding the `Fusion-Operation-Plan: 1` header.
 
 The issue text for the Hot Chocolate repository is in [ISSUE.md](ISSUE.md).
