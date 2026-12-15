@@ -2,14 +2,14 @@
 
 **Product:** Hot Chocolate (Fusion)
 
-**Version:** 16.7.7 (also 16.8.0-p.25)
+**Version:** 16.8.2 (.NET 11, Aspire 17.0.1)
 
 **Link to minimal reproduction:** https://github.com/christiansany/heissischoggi-playground
 
 ### Steps to reproduce
 
-1. Clone the repository above (.NET SDK 10 or newer).
-2. Run `dotnet run --project src/AppHost` (or `dotnet run --project src/AppHost -p:HotChocolateVersion=16.8.0-p.25`) to
+1. Clone the repository above (.NET SDK 11 or newer and [Aspire CLI 17.0.1](https://aspire.dev/get-started/install-cli/) required).
+2. Run `dotnet run --project src/AppHost` to
    start the gateway and two subgraphs
 3. Open the GraphQL IDE of the gateway: http://localhost:5100/graphql
 4. Run the operation in `operations/2-defer-name.graphql`. It fails with the error below, while the two other operations succeed.
