@@ -1,4 +1,4 @@
-HotChocolate 16.7.7, new-style, composition: catalog-only
+HotChocolate 16.7.7, composition: catalog-only
 operation                  http  result
 1-eager                    200   ok, single response
 2-slug-defer-name          200   ok, 2 parts (deferred)

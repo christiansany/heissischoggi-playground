@@ -1,4 +1,4 @@
-HotChocolate 16.8.0-p.25, new-style, composition: catalog+reviews
+HotChocolate 16.7.7, composition: catalog+reviews
 operation                  http  result
 1-eager                    200   ok, single response
 2-slug-defer-name          200   ERROR: No plan was found for the @defer fragment at path '$.productBySlug'.

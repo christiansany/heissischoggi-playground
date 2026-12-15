@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Runs the operations of both styles against two gateway compositions each and
-# writes the outcome to results/<HC_VERSION>/<style>/<composition>/.
-#   styles:        new-style (explicit @lookup/@key), old-style (Node resolvers, inferred lookups)
-#   compositions:  catalog-only (control), catalog+reviews,
-#                  catalog+reviews+assistance (old-style only)
+# Runs the operations against two gateway compositions and
+# writes the outcome to results/<HC_VERSION>/<composition>/.
+#   compositions: catalog-only (control), catalog+reviews
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export HC_VERSION="${HC_VERSION:-16.7.7}"
@@ -20,10 +18,10 @@ start() { # project-dir port
 stop() { kill "$@" 2>/dev/null; wait "$@" 2>/dev/null; }
 wait_for() { until curl -s -o /dev/null "http://localhost:$1/graphql?query=%7B__typename%7D"; do sleep 0.5; done; }
 
-run_composition() { # style label subgraph...
-  local style="$1" label="$2"; shift 2
-  local out="results/$HC_VERSION/$style/$label"
-  ./scripts/compose.sh "$style" "$@" >/dev/null || { echo "compose failed"; exit 1; }
+run_composition() { # label subgraph...
+  local label="$1"; shift
+  local out="results/$HC_VERSION/$label"
+  ./scripts/compose.sh "$@" >/dev/null || { echo "compose failed"; exit 1; }
   mkdir -p "$out"; rm -f "$out"/*
   cp src/Gateway/gateway.graphqls "$out/gateway.graphqls"
 
@@ -31,9 +29,9 @@ run_composition() { # style label subgraph...
   wait_for 5100
 
   {
-    echo "HotChocolate $HC_VERSION, $style, composition: $label"
+    echo "HotChocolate $HC_VERSION, composition: $label"
     printf '%-26s %-5s %s\n' "operation" "http" "result"
-    for file in "operations/$style"/*.graphql; do
+    for file in operations/*.graphql; do
       name="$(basename "$file" .graphql)"
       status="$(jq -Rs '{query: .}' "$file" | curl -s -o "$out/$name.response.txt" -w '%{http_code}' \
         http://localhost:5100/graphql \
@@ -57,22 +55,14 @@ run_composition() { # style label subgraph...
   stop "$gateway"
 }
 
-for style in new-style old-style; do
-  ./scripts/compose.sh "$style" >/dev/null || { echo "build/compose failed ($style)"; exit 1; }
-  start "src/$style/Catalog" 5101; catalog=$!
-  start "src/$style/Reviews" 5102; reviews=$!
-  wait_for 5101; wait_for 5102
+./scripts/compose.sh >/dev/null || { echo "build/compose failed"; exit 1; }
+start src/Catalog 5101; catalog=$!
+start src/Reviews 5102; reviews=$!
+wait_for 5101; wait_for 5102
 
-  run_composition "$style" catalog-only Catalog
-  run_composition "$style" catalog+reviews Catalog Reviews
-  if [ "$style" = old-style ]; then
-    start "src/$style/Assistance" 5103; assistance=$!
-    wait_for 5103
-    run_composition "$style" catalog+reviews+assistance Catalog Reviews Assistance
-    stop "$assistance"
-  fi
+run_composition catalog-only Catalog
+run_composition catalog+reviews Catalog Reviews
 
-  stop "$catalog" "$reviews"
-done
+stop "$catalog" "$reviews"
 
 ./scripts/report.sh

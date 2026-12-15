@@ -9,13 +9,13 @@
 ### Steps to reproduce
 
 1. Clone the repository above (.NET SDK 10 or newer, `jq`, `curl`, `unzip`).
-2. Run `./scripts/start.sh old-style` (or `HC_VERSION=16.8.0-p.25 ./scripts/start.sh old-style`). It composes the gateway and keeps the subgraphs and the gateway running.
+2. Run `./scripts/start.sh` (or `HC_VERSION=16.8.0-p.25 ./scripts/start.sh`). It composes the gateway and keeps the subgraphs and the gateway running.
 3. Open the GraphQL IDE of the gateway: http://localhost:5100/graphql
-4. Run the operation in `operations/old-style/2-slug-defer-name.graphql`. It fails with the error below.
+4. Run the operation in `operations/2-slug-defer-name.graphql`. It fails with the error below.
 
 `./scripts/repro.sh` runs all operations against all compositions instead and writes `results/<version>/REPORT.md` (results of my runs are committed).
 
-Two source schemas (the "new-style" variant of the repro, shortened):
+Two source schemas (shortened):
 
 ```graphql
 # catalog
@@ -76,8 +76,6 @@ In the repro the failing case has these properties:
 | `productBySlug { id ... @defer { rating } }` | n/a (no `rating`) | ok, deferred |
 | `productById(id: 1) { id ... @defer { name } }` | ok, deferred | ok, deferred |
 
-The repro also contains an "old-style" variant, which is how our production source schemas look: `Node` interface and `[NodeResolver]`, no composition directives, source schema settings `"version": "1.0.0"`, composed with `--enable-global-object-identification`. `productBySlug { id ... @defer { name } }` fails there the same way. `productById(id:) { id ... @defer { name } }` fails there too while `catalog` is the only subgraph serving `productById`, and works once another subgraph serves it as well.
-
 ### Relevant log output
 
 The response is HTTP 200 with the error `Unexpected Execution Error`; this is its `extensions.exception`:
@@ -88,7 +86,7 @@ No plan was found for the @defer fragment at path '$.productBySlug'.
    at HotChocolate.Fusion.Planning.OperationPlanner.RouteIncrementalPlans(String id, DeferSplitResult splitResult, PlanContextGraph contextGraph, PlanningBudget budget, CancellationToken cancellationToken)
    at HotChocolate.Fusion.Planning.OperationPlanner.CreatePlan(String id, String hash, String shortHash, OperationDefinitionNode operationDefinition, CancellationToken cancellationToken)
    at HotChocolate.Fusion.Execution.Pipeline.OperationPlanMiddleware.PlanOperation(RequestContext context, OperationDocumentInfo operationDocumentInfo, OperationDefinitionNode operation)
-   ... (6 more frames, see results/16.7.7/new-style/catalog+reviews/2-slug-defer-name.response.txt)
+   ... (6 more frames, see results/16.7.7/catalog+reviews/2-slug-defer-name.response.txt)
 ```
 
 ### Additional context
@@ -96,5 +94,5 @@ No plan was found for the @defer fragment at path '$.productBySlug'.
 - Results for every operation and composition, with the operation plans (JSON) of all operations that could be planned: `results/16.7.7/REPORT.md` in the repro.
 - The plan of the working `... @defer { name rating }` operation contains the kind of step the failing operation needs: a deferred `productById(id:) { name }` in `catalog`.
 - The 16.8.0-p.25 run uses an archive composed by the Nitro CLI 16.7.7.
-- Found on a production gateway (old-style source schemas) on 16.7.6.
+- Found on a production gateway on 16.7.6.
 - Not root-caused.
